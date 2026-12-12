@@ -7,9 +7,24 @@ import kotlin.math.max
 
 class DtwAligner(private val config: AlignmentConfig = AlignmentConfig()) {
 
-    fun align(referenceFrames: List<PitchFrame>, userFrames: List<PitchFrame>): AlignmentResult {
+    fun align(refFrames: List<PitchFrame>, usrFrames: List<PitchFrame>): AlignmentResult {
+        // Downsample frames if excessively large to prevent OutOfMemoryError on long audio files
+        val maxFrames = 1500
+        val referenceFrames = if (refFrames.size > maxFrames) {
+            val step = refFrames.size.toFloat() / maxFrames
+            (0 until maxFrames).map { refFrames[(it * step).toInt().coerceAtMost(refFrames.size - 1)] }
+        } else {
+            refFrames
+        }
+        val userFrames = if (usrFrames.size > maxFrames) {
+            val step = usrFrames.size.toFloat() / maxFrames
+            (0 until maxFrames).map { usrFrames[(it * step).toInt().coerceAtMost(usrFrames.size - 1)] }
+        } else {
+            usrFrames
+        }
+
         if (referenceFrames.isEmpty() || userFrames.isEmpty()) {
-            val pairs = userFrames.map { AlignedPair(null, it, 0f) }
+            val pairs = usrFrames.map { AlignedPair(null, it, 0f) }
             return AlignmentResult(pairs, 0f, 0f)
         }
 

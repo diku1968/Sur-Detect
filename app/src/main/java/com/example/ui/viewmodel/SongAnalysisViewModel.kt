@@ -78,6 +78,11 @@ class SongAnalysisViewModel(application: Application) : AndroidViewModel(applica
     fun analyzeAudioUri(uri: Uri, fileName: String, onComplete: (Long) -> Unit) {
         viewModelScope.launch {
             try {
+                _analysisStatus.value = "Clearing previous analysis..."
+                repository.clearAllSongAnalyses()
+                cachedPitchFrames.clear()
+                cachedComparisons.clear()
+
                 _analysisStatus.value = "Decoding audio file..."
                 _analysisProgress.value = 0.05f
 

@@ -36,6 +36,9 @@ interface SurDetectDao {
     @Query("DELETE FROM song_analyses WHERE id = :id")
     suspend fun deleteSongAnalysis(id: Long)
 
+    @Query("DELETE FROM song_analyses")
+    suspend fun deleteAllSongAnalyses()
+
     @Query("SELECT * FROM swar_practice_stats ORDER BY timestamp DESC")
     fun getAllSwarStats(): Flow<List<SwarPracticeStatEntity>>
 

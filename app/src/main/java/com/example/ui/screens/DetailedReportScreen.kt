@@ -52,7 +52,7 @@ fun DetailedReportScreen(analysisId: Long, viewModel: SongAnalysisViewModel, nav
                     Text(text = "YIN Pitch Analysis Summary", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = "Total Detected Pitch Frames: ${reportItems.size}", fontSize = 14.sp)
-                    Text(text = "Tap any row to inspect timestamp, note deviation, and practice tips.", fontSize = 12.sp)
+                    Text(text = "Tap any point on the graphical view or row to inspect note deviations.", fontSize = 12.sp)
 
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
@@ -65,6 +65,12 @@ fun DetailedReportScreen(analysisId: Long, viewModel: SongAnalysisViewModel, nav
                     }
                 }
             }
+
+            Text(text = "Newtone-Style Pitch Contour & Scale View", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            com.example.ui.components.NewtonePitchView(
+                reportItems = reportItems,
+                onItemSelected = { item -> activeItemDialog = item }
+            )
 
             Text(text = "Pitch Timeline & Deviation Table", fontWeight = FontWeight.Bold, fontSize = 18.sp)
 

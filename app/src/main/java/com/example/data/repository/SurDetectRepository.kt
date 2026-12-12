@@ -37,6 +37,10 @@ class SurDetectRepository(private val dao: SurDetectDao) {
         dao.deleteSongAnalysis(id)
     }
 
+    suspend fun clearAllSongAnalyses() {
+        dao.deleteAllSongAnalyses()
+    }
+
     suspend fun addSwarStat(stat: SwarPracticeStatEntity) {
         dao.insertSwarStat(stat)
     }
