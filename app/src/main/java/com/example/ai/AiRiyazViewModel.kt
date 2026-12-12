@@ -1,14 +1,13 @@
 package com.example.ai
 
+import android.app.Application
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -33,7 +32,7 @@ sealed interface AiUiState {
     data class Error(val message: String) : AiUiState
 }
 
-class AiRiyazViewModel : ViewModel() {
+class AiRiyazViewModel(application: Application) : AndroidViewModel(application) {
     private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
@@ -55,6 +54,13 @@ class AiRiyazViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     val uiState: StateFlow<AiUiState> = _uiState.asStateFlow()
 
+    private val _selectedLanguage = MutableStateFlow("English")
+    val selectedLanguage: StateFlow<String> = _selectedLanguage.asStateFlow()
+
+    fun setLanguage(lang: String) {
+        _selectedLanguage.value = lang
+    }
+
     private suspend fun <T> runWithFallback(
         block: suspend (GenerativeModel) -> T
     ): T {
@@ -71,19 +77,34 @@ class AiRiyazViewModel : ViewModel() {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
-    fun analyzePractice(recentAccuracy: Float, weakSwaras: String, experience: String) {
+    fun askTeacher(customQuery: String, recentAccuracy: Float, weakSwaras: String, experience: String) {
         viewModelScope.launch {
+            if (FirebaseApp.getApps(getApplication()).isEmpty()) {
+                _uiState.value = AiUiState.Error("AI Riyaz Teacher is currently offline / unavailable because Firebase configuration is not present.")
+                return@launch
+            }
+
             _uiState.value = AiUiState.Loading
             try {
+                val langInstruction = when (_selectedLanguage.value) {
+                    "Hindi" -> "Please respond entirely in Hindi (Devanagari script)."
+                    "Gujarati" -> "Please respond entirely in Gujarati script."
+                    else -> "Please respond in clear English."
+                }
+
                 val prompt = """
-                    You are an expert Indian Classical and Western Music Riyaz Teacher.
+                    You are an expert Indian Classical, Western Music and Bollywood Riyaz Teacher.
                     The student has an experience level of '$experience'.
                     Their recent practice accuracy score is ${recentAccuracy}%.
                     Their identified weak notes/swaras are: '$weakSwaras'.
-                    Provide a personalized, encouraging, and detailed Riyaz feedback report:
-                    1. Analysis of their pitch accuracy and weak notes.
-                    2. Specific corrective vocal warm-up exercises (Alankars or intervals).
-                    3. A structured 15-minute daily practice plan.
+                    
+                    Student Question / Request: "$customQuery"
+                    
+                    Provide a personalized, encouraging, and detailed response including:
+                    1. Direct answer to the student's question.
+                    2. Specific corrective exercises (Alankars, scale drills, or interval training).
+                    3. A structured 20-minute daily practice schedule.
+                    $langInstruction
                 """.trimIndent()
 
                 val response = runWithFallback { model ->
@@ -96,7 +117,7 @@ class AiRiyazViewModel : ViewModel() {
                     _uiState.value = AiUiState.Error("AI teacher returned empty advice.")
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "AI Riyaz analysis failed", e)
+                Log.e(TAG, "AI Riyaz query failed", e)
                 _uiState.value = AiUiState.Error(e.localizedMessage ?: "Failed to generate AI advice.")
             }
         }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
@@ -27,19 +28,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.ai.AiRiyazViewModel
 import com.example.ui.screens.AiTeacherScreen
 import com.example.ui.screens.ClassicalPracticeScreen
+import com.example.ui.screens.DetailedReportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PitchDetectorScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SongAnalysisScreen
 import com.example.ui.screens.SongPracticeScreen
+import com.example.ui.screens.SurRepairScreen
 import com.example.ui.screens.WesternPracticeScreen
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.viewmodel.SongAnalysisViewModel
 import com.example.ui.viewmodel.SurDetectViewModel
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
@@ -55,13 +62,19 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+            try {
+                FirebaseApp.initializeApp(context)
+            } catch (ex: Exception) {
+                Log.w(TAG, "FirebaseApp initialization skipped (google-services.json not present): ${ex.message}")
+                return
+            }
         }
 
+        val app = FirebaseApp.getInstance()
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = com.google.firebase.FirebaseApp.getInstance().persistenceKey
+                val persistenceKey = app.persistenceKey
                 val prefs = context.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
@@ -74,7 +87,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.w(TAG, "No debug token found in Intent extra.")
             }
 
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance()
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
@@ -83,7 +96,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             if (resId != 0) {
                 val siteKey = context.getString(resId)
                 if (siteKey.isNotBlank()) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
@@ -111,6 +124,7 @@ class MainActivity : ComponentActivity() {
 sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     object Home : Screen("home", "Home", Icons.Default.Home)
     object Pitch : Screen("pitch", "Pitch", Icons.Default.Mic)
+    object SongAnalysis : Screen("song_analysis", "Analysis", Icons.Default.Audiotrack)
     object Classical : Screen("classical", "Classical", Icons.Default.MusicNote)
     object Western : Screen("western", "Western", Icons.Default.GraphicEq)
     object Songs : Screen("songs", "Songs", Icons.Default.QueueMusic)
@@ -123,13 +137,14 @@ fun SurDetectApp() {
     val navController = rememberNavController()
     val viewModel: SurDetectViewModel = viewModel()
     val aiViewModel: AiRiyazViewModel = viewModel()
+    val songAnalysisViewModel: SongAnalysisViewModel = viewModel()
 
     val items = listOf(
         Screen.Home,
         Screen.Pitch,
+        Screen.SongAnalysis,
         Screen.Classical,
         Screen.Western,
-        Screen.Songs,
         Screen.AiTeacher,
         Screen.Profile
     )
@@ -173,6 +188,9 @@ fun SurDetectApp() {
             composable(Screen.Pitch.route) {
                 PitchDetectorScreen(viewModel = viewModel)
             }
+            composable(Screen.SongAnalysis.route) {
+                SongAnalysisScreen(viewModel = songAnalysisViewModel, navController = navController)
+            }
             composable(Screen.Classical.route) {
                 ClassicalPracticeScreen(viewModel = viewModel)
             }
@@ -187,6 +205,20 @@ fun SurDetectApp() {
             }
             composable(Screen.Profile.route) {
                 ProfileScreen(viewModel = viewModel)
+            }
+            composable(
+                route = "detailed_report/{analysisId}",
+                arguments = listOf(navArgument("analysisId") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val analysisId = backStackEntry.arguments?.getLong("analysisId") ?: 0L
+                DetailedReportScreen(analysisId = analysisId, viewModel = songAnalysisViewModel, navController = navController)
+            }
+            composable(
+                route = "sur_repair/{analysisId}",
+                arguments = listOf(navArgument("analysisId") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val analysisId = backStackEntry.arguments?.getLong("analysisId") ?: 0L
+                SurRepairScreen(analysisId = analysisId, navController = navController)
             }
         }
     }

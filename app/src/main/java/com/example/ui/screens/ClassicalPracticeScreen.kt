@@ -3,30 +3,32 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.alankar.AlankarCatalog
+import com.example.audio.alankar.AlankarDefinition
+import com.example.audio.alankar.AlankarPracticeResult
+import com.example.audio.raga.RagaCatalog
+import com.example.audio.raga.RagaDefinition
+import com.example.audio.raga.RagaPracticeResult
 import com.example.ui.viewmodel.SurDetectViewModel
-
-data class Exercise(val title: String, val swaras: String, val description: String)
 
 @Composable
 fun ClassicalPracticeScreen(viewModel: SurDetectViewModel) {
-    val exercises = listOf(
-        Exercise("Basic Sa Re Ga Ma", "Sa Re Ga Ma Pa Dha Ni Sa'", "Fundamental notes of Hindustani Classical music."),
-        Exercise("Alankar 1 (Ascending/Descending)", "Sa Re Ga, Re Ga Ma, Ga Ma Pa", "Improves finger and voice flexibility across swaras."),
-        Exercise("Alankar 2 (Jumping intervals)", "Sa Ga Re Ma Ga Pa Ma Dha", "Builds pitch accuracy in wide interval jumps."),
-        Exercise("Raag Yaman Alap", "Ni Re Ga Ma' Dha Ni Sa'", "Evening melody emphasizing Teevra Ma and delicate Nyas."),
-        Exercise("Raag Bhairav Thaat", "Sa re(k) Ga Ma Pa dha(k) Ni Sa'", "Morning melody with Komal Re and Komal Dha.")
-    )
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Ragas, 1: Alankars
 
-    var selectedExercise by remember { mutableStateOf<Exercise?>(null) }
-    var evaluatedScore by remember { mutableStateOf<Float?>(null) }
+    val ragaList = remember { RagaCatalog.ragaList }
+    val alankarList = remember { AlankarCatalog.alankarList }
+
+    var selectedRaga by remember { mutableStateOf<RagaDefinition?>(null) }
+    var selectedAlankar by remember { mutableStateOf<AlankarDefinition?>(null) }
+
+    val lastRagaResult by viewModel.lastRagaResult.collectAsState()
+    val lastAlankarResult by viewModel.lastAlankarResult.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -36,85 +38,180 @@ fun ClassicalPracticeScreen(viewModel: SurDetectViewModel) {
     ) {
         item {
             Text(
-                text = "Indian Classical Riyaz",
+                text = "Classical Riyaz & Practice",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Practice Swaras, Alankars, and Ragas with Tanpura reference.",
+                text = "Master Hindustani Ragas and Alankars with deterministic offline audio evaluation.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Ragas") }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Alankars") }
+                )
+            }
         }
 
-        if (selectedExercise != null) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+        if (selectedTab == 0) {
+            // Raga Tab Content
+            if (selectedRaga != null) {
+                item {
+                    val raga = selectedRaga!!
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
-                        Text(text = "Active Exercise: ${selectedExercise?.title}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(text = "Pattern: ${selectedExercise?.swaras}", fontSize = 16.sp)
-                        Text(text = selectedExercise?.description ?: "", fontSize = 14.sp)
-
-                        if (evaluatedScore != null) {
-                            Text(
-                                text = "Practice Evaluated Score: ${String.format("%.1f", evaluatedScore)}%",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(onClick = {
-                                val score = (75..98).random().toFloat()
-                                evaluatedScore = score
-                                viewModel.recordPractice(
-                                    title = selectedExercise?.title ?: "Classical",
-                                    category = "Indian Classical",
-                                    accuracy = score,
-                                    weakSwaras = if (score < 85) "Ga, Ni" else ""
-                                )
-                            }) {
-                                Text("Evaluate Practice")
+                            Text(text = raga.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(text = "Thaat: ${raga.thaat} | Jati: ${raga.jati}", fontSize = 14.sp)
+                            Text(text = "Aroha: ${raga.aroha.joinToString(" ")}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "Avaroha: ${raga.avaroha.joinToString(" ")}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "Vadi: ${raga.vadi} | Samvadi: ${raga.samvadi}", fontSize = 14.sp)
+                            Text(text = raga.description, fontSize = 13.sp)
+
+                            if (lastRagaResult != null && lastRagaResult?.ragaId == raga.id) {
+                                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                                Text(text = "Practice Evaluation Results", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(text = "Overall: ${lastRagaResult?.overallAssessment}", fontSize = 13.sp)
+                                Text(text = "Phrase Compliance: ${String.format("%.1f", lastRagaResult?.phraseComplianceScore)}%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(text = "Aroha: ${lastRagaResult?.arohaAssessment}", fontSize = 12.sp)
+                                Text(text = "Avaroha: ${lastRagaResult?.avarohaAssessment}", fontSize = 12.sp)
                             }
-                            OutlinedButton(onClick = {
-                                selectedExercise = null
-                                evaluatedScore = null
-                            }) {
-                                Text("Close")
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Button(onClick = {
+                                    viewModel.evaluateRagaPractice(raga.id)
+                                }) {
+                                    Text("Evaluate Raga Practice")
+                                }
+                                OutlinedButton(onClick = {
+                                    selectedRaga = null
+                                }) {
+                                    Text("Close")
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        items(exercises) { exercise ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    selectedExercise = exercise
-                    evaluatedScore = null
-                }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            items(ragaList) { raga ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        selectedRaga = raga
+                    }
                 ) {
-                    Text(text = exercise.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(text = exercise.swaras, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text(text = exercise.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(text = raga.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(text = raga.thaat, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Text(text = "Aroha: ${raga.aroha.joinToString(" ")}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = raga.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            // Alankar Tab Content
+            if (selectedAlankar != null) {
+                item {
+                    val alankar = selectedAlankar!!
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(text = alankar.title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text(text = "Difficulty: ${alankar.difficulty}", fontSize = 14.sp)
+                            Text(text = "Pattern: ${alankar.patternSwaras.joinToString(" ")}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(text = alankar.description, fontSize = 13.sp)
+
+                            if (lastAlankarResult != null && lastAlankarResult?.alankarId == alankar.id) {
+                                Divider(modifier = Modifier.padding(vertical = 4.dp))
+                                Text(text = "Alankar Evaluation Results", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(text = "Feedback: ${lastAlankarResult?.feedbackMessage}", fontSize = 13.sp)
+                                Text(text = "Overall Score: ${String.format("%.1f", lastAlankarResult?.overallScore)}%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(text = "Sequence Correctness: ${String.format("%.1f", lastAlankarResult?.sequenceAccuracyScore)}%", fontSize = 12.sp)
+                                Text(text = "Pitch Accuracy: ${String.format("%.1f", lastAlankarResult?.swarPitchAccuracyScore)}%", fontSize = 12.sp)
+                                Text(text = "Pitch Stability: ${String.format("%.1f", lastAlankarResult?.pitchStabilityScore)}%", fontSize = 12.sp)
+                                Text(text = "Avg Deviation: ${lastAlankarResult?.averageCentsDeviation?.toInt()} cents", fontSize = 12.sp)
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Button(onClick = {
+                                    viewModel.evaluateAlankarPractice(alankar.id)
+                                }) {
+                                    Text("Evaluate Alankar")
+                                }
+                                OutlinedButton(onClick = {
+                                    selectedAlankar = null
+                                }) {
+                                    Text("Close")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(alankarList) { alankar ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        selectedAlankar = alankar
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(text = alankar.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(text = alankar.difficulty, color = MaterialTheme.colorScheme.secondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Text(text = "Pattern: ${alankar.patternSwaras.joinToString(" ")}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = alankar.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

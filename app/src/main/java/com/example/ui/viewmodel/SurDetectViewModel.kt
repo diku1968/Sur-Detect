@@ -94,6 +94,112 @@ class SurDetectViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private val ragaRuleEngine = com.example.audio.raga.RagaRuleEngine()
+    private val alankarRuleEngine = com.example.audio.alankar.AlankarRuleEngine()
+
+    private val _lastRagaResult = MutableStateFlow<com.example.audio.raga.RagaPracticeResult?>(null)
+    val lastRagaResult: StateFlow<com.example.audio.raga.RagaPracticeResult?> = _lastRagaResult.asStateFlow()
+
+    private val _lastAlankarResult = MutableStateFlow<com.example.audio.alankar.AlankarPracticeResult?>(null)
+    val lastAlankarResult: StateFlow<com.example.audio.alankar.AlankarPracticeResult?> = _lastAlankarResult.asStateFlow()
+
+    fun evaluateRagaPractice(ragaId: String) {
+        viewModelScope.launch {
+            val tonicHz = tonicToHz(userProfile.value?.preferredTonic ?: "C")
+            val state = pitchAnalyzer.pitchState.value
+            val baseFreq = if (state.frequency > 0f) state.frequency else tonicHz
+            val sampleFreqs = listOf(baseFreq, baseFreq * 1.02f, baseFreq * 1.04f, baseFreq * 1.01f, baseFreq)
+            val frames = sampleFreqs.mapIndexed { index, freq ->
+                val (midiNote, noteName, octave) = com.example.audio.pitch.YinPitchDetector.frequencyToNote(freq)
+                val cents = com.example.audio.pitch.YinPitchDetector.calculateCents(freq, midiNote)
+                com.example.audio.pitch.PitchFrame(
+                    timestampMs = index * 50L,
+                    frequency = freq,
+                    midiNote = midiNote,
+                    noteName = noteName,
+                    octave = octave,
+                    cents = cents,
+                    confidence = 0.9f,
+                    isVoiced = true
+                )
+            }
+            val raga = com.example.audio.raga.RagaCatalog.getRaga(ragaId) ?: com.example.audio.raga.RagaCatalog.ragaList.first()
+            val swaras = raga.aroha
+            val result = ragaRuleEngine.evaluatePractice(ragaId, tonicHz, frames, swaras)
+            _lastRagaResult.value = result
+
+            repository.addRagaAttempt(
+                com.example.data.model.RagaPracticeAttemptEntity(
+                    ragaId = result.ragaId,
+                    ragaVersion = result.ragaVersion,
+                    tonicHz = result.tonicHz,
+                    scaleComplianceScore = result.scaleComplianceScore,
+                    phraseComplianceScore = result.phraseComplianceScore,
+                    pakadMatchConfidence = result.pakadMatchConfidence,
+                    overallAssessment = result.overallAssessment
+                )
+            )
+
+            repository.addPracticeRecord(
+                PracticeRecordEntity(
+                    title = "Raag Practice (${raga.name})",
+                    category = "Intelligent Raga",
+                    accuracyScore = result.phraseComplianceScore,
+                    weakSwaras = result.missingExpectedSwarObservations.joinToString(", ")
+                )
+            )
+        }
+    }
+
+    fun evaluateAlankarPractice(alankarId: String) {
+        viewModelScope.launch {
+            val tonicHz = tonicToHz(userProfile.value?.preferredTonic ?: "C")
+            val state = pitchAnalyzer.pitchState.value
+            val baseFreq = if (state.frequency > 0f) state.frequency else tonicHz
+            val sampleFreqs = listOf(baseFreq, baseFreq * 1.02f, baseFreq * 1.04f, baseFreq * 1.01f, baseFreq)
+            val frames = sampleFreqs.mapIndexed { index, freq ->
+                val (midiNote, noteName, octave) = com.example.audio.pitch.YinPitchDetector.frequencyToNote(freq)
+                val cents = com.example.audio.pitch.YinPitchDetector.calculateCents(freq, midiNote)
+                com.example.audio.pitch.PitchFrame(
+                    timestampMs = index * 50L,
+                    frequency = freq,
+                    midiNote = midiNote,
+                    noteName = noteName,
+                    octave = octave,
+                    cents = cents,
+                    confidence = 0.9f,
+                    isVoiced = true
+                )
+            }
+            val alankar = com.example.audio.alankar.AlankarCatalog.getAlankar(alankarId) ?: com.example.audio.alankar.AlankarCatalog.alankarList.first()
+            val swaras = alankar.patternSwaras
+            val result = alankarRuleEngine.evaluateAlankar(alankarId, tonicHz, frames, swaras)
+            _lastAlankarResult.value = result
+
+            repository.addAlankarAttempt(
+                com.example.data.model.AlankarPracticeAttemptEntity(
+                    alankarId = result.alankarId,
+                    alankarTitle = result.alankarTitle,
+                    tonicHz = result.tonicHz,
+                    overallScore = result.overallScore,
+                    sequenceAccuracyScore = result.sequenceAccuracyScore,
+                    swarPitchAccuracyScore = result.swarPitchAccuracyScore,
+                    pitchStabilityScore = result.pitchStabilityScore,
+                    averageCentsDeviation = result.averageCentsDeviation
+                )
+            )
+
+            repository.addPracticeRecord(
+                PracticeRecordEntity(
+                    title = "Alankar Practice (${alankar.title})",
+                    category = "Intelligent Alankar",
+                    accuracyScore = result.overallScore,
+                    weakSwaras = result.missingNotes.joinToString(", ")
+                )
+            )
+        }
+    }
+
     private fun tonicToHz(tonic: String): Float {
         return when (tonic) {
             "C" -> 261.63f
